@@ -1,0 +1,14 @@
+# ==============================================================================
+# Git Attributes & Line-Ending Configurations
+# ==============================================================================
+
+# Auto-detect text files
+* text=auto
+
+# Windows PowerShell and Command Prompt scripts MUST have CRLF line terminators
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# Unix / Linux / macOS shell scripts MUST have LF line terminators
+*.sh text eol=lf
