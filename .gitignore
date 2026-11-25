@@ -1,0 +1,48 @@
+# Compiled Go binaries & release artifacts
+/bin/
+netpulse
+netpulse.exe
+np
+np.exe
+netpulse-linux-*
+netpulse-darwin-*
+netpulse-windows-*
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+coverage.txt
+
+# Runtime session logs, vault & local caches
+NetPulse_Session_Logs/
+.netpulse-ssh/
+vault.enc
+known_hosts
+mac.cache
+
+# Generated audit, scan & MTR reports
+/reports/
+site_audit_report*.md
+site_audit_report*.html
+subnet_scan_report*.md
+subnet_scan_*.md
+subnet_scan_*.json
+netpulse_mtr_*.md
+netpulse_report_*.md
+netpulse_map_*.md
+
+# Cloud sync conflict files (Google Drive / OneDrive)
+*.conflict*
+*Conflict*
+desktop.ini
+.DS_Store
+Thumbs.db
+
+# IDE / Agent scratch files
+.vscode/
+.idea/
+*.swp
+*.swo
+
