@@ -1,9 +1,9 @@
 # Compiled Go binaries & release artifacts
 /bin/
-netpulse
-netpulse.exe
-np
-np.exe
+/netpulse
+/netpulse.exe
+/np
+/np.exe
 netpulse-linux-*
 netpulse-darwin-*
 netpulse-windows-*
@@ -14,6 +14,13 @@ netpulse-windows-*
 *.test
 *.out
 coverage.txt
+*.zip
+
+# Release staging, temp & local archive/review directories
+/NetPulse/
+/Temp/
+/archived/
+/reviews/
 
 # Runtime session logs, vault & local caches
 NetPulse_Session_Logs/
@@ -21,6 +28,7 @@ NetPulse_Session_Logs/
 vault.enc
 known_hosts
 mac.cache
+snapshot.json
 
 # Generated audit, scan & MTR reports
 /reports/
@@ -45,4 +53,3 @@ Thumbs.db
 .idea/
 *.swp
 *.swo
-

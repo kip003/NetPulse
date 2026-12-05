@@ -1,6 +1,6 @@
-# NetPulse-Go: Comprehensive Feature Suite & Security Architecture
+# NetPulse: Comprehensive Feature Suite & Security Architecture
 
-`NetPulse-Go` is a zero-dependency, cross-platform network diagnostics, Layer-2/Layer-3 discovery, security auditing, and SSH fleet management suite built in Go.
+`NetPulse` is a zero-dependency, cross-platform network diagnostics, Layer-2/Layer-3 discovery, security auditing, and SSH fleet management suite built in Go.
 
 ---
 

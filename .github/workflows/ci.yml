@@ -1,4 +1,4 @@
-name: NetPulse-Go CI
+name: NetPulse CI
 
 on:
   push:

@@ -34,7 +34,8 @@ chmod +x uninstall.sh && ./uninstall.sh
 ## 🚀 Quick Start
 
 > [!TIP]
-> For in-depth workflows, troubleshooting scenarios, and demonstration details, refer to the [NetPulse User Guide](README_USER_GUIDE.md).
+> For in-depth workflows, troubleshooting scenarios, and maintenance runbooks, see the [NetPulse User's Guide](USER_GUIDE.md) and [NetPulse Operations Manual](OPERATIONS_MANUAL.md).
+> Official Repository: <https://github.com/kip003/NetPulse>
 
 You can launch the interactive console anywhere from your terminal:
 
@@ -102,7 +103,7 @@ NetPulse includes a built-in CLI session manager and task switcher so you can mi
 ## 📦 Project Structure
 
 ```
-netpulse-go/
+NetPulse/
 ├── cmd/
 │   └── netpulse/              # Interactive CLI console & subcommand entry point (main.go)
 ├── internal/
