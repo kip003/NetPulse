@@ -1,0 +1,78 @@
+name: NetPulse CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  test-and-vet:
+    name: Go Vet & Race Tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, macos-latest, windows-latest ]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Go Vet
+        run: go vet ./...
+
+      - name: Go Test (-race -short)
+        run: go test -race -short -count=1 ./...
+
+  cross-build-and-scripts:
+    name: Cross-Compile & Script Validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Cross-compile all platforms
+        run: |
+          make build-all
+          ls -lh bin/
+
+      - name: Validate shell scripts (bash -n)
+        run: |
+          for f in setup.sh setup_linux.sh setup_macos.sh uninstall.sh uninstall_linux.sh uninstall_macos.sh install_dependencies.sh; do
+            if [ -f "$f" ]; then
+              bash -n "$f"
+            fi
+          done
+
+      - name: Validate PowerShell scripts (encoding, ASCII, AST)
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem -Filter "*.ps1"
+          foreach ($f in $files) {
+            $bytes = [System.IO.File]::ReadAllBytes($f.FullName)
+            if ($bytes.Length -lt 3 -or $bytes[0] -ne 0xEF -or $bytes[1] -ne 0xBB -or $bytes[2] -ne 0xBF) {
+              throw "Missing UTF-8 BOM in $($f.Name)"
+            }
+            for ($i = 3; $i -lt $bytes.Length; $i++) {
+              if ($bytes[$i] -ge 0x80) {
+                throw "Non-ASCII byte 0x$($bytes[$i].ToString('X2')) found in $($f.Name) at offset $i"
+              }
+            }
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors -and $errors.Count -gt 0) {
+              throw "PowerShell AST errors in $($f.Name): $($errors | Out-String)"
+            }
+            Write-Host "[OK] Verified $($f.Name)"
+          }
