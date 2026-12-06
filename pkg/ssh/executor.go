@@ -19,14 +19,31 @@ import (
 	"golang.org/x/crypto/ssh/knownhosts"
 )
 
+const maxFleetOutputBytes = 16 * 1024 * 1024
+
 type syncBuffer struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
+	mu        sync.Mutex
+	buf       bytes.Buffer
+	truncated bool
 }
 
 func (b *syncBuffer) Write(p []byte) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if b.buf.Len() >= maxFleetOutputBytes {
+		if !b.truncated {
+			b.truncated = true
+			_, _ = b.buf.WriteString("\n...[output truncated at 16 MiB]...\n")
+		}
+		return len(p), nil
+	}
+	remain := maxFleetOutputBytes - b.buf.Len()
+	if len(p) > remain {
+		_, _ = b.buf.Write(p[:remain])
+		b.truncated = true
+		_, _ = b.buf.WriteString("\n...[output truncated at 16 MiB]...\n")
+		return len(p), nil
+	}
 	return b.buf.Write(p)
 }
 

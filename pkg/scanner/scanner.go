@@ -275,6 +275,9 @@ func (s *SubnetScanner) probePortsConcurrent(ipStr string, dialSem chan struct{}
 					_, _ = conn.Write([]byte{0x12, 0x34, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x01})
 					buf := make([]byte, 64)
 					_, err = conn.Read(buf)
+					if err != nil {
+						_ = conn.Close()
+					}
 				}
 			}
 

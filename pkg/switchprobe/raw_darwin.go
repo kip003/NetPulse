@@ -4,7 +4,6 @@ package switchprobe
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"fmt"
 	"net"
@@ -54,7 +53,7 @@ func discoverDarwinWithTcpdump(tcpdumpPath, ifaceName string, localMACs map[stri
 
 	bpfFilter := "ether proto 0x88cc or ether host 01:80:c2:00:00:0e or ether host 01:00:0c:cc:cc:cc or (vlan and (ether proto 0x88cc or ether host 01:80:c2:00:00:0e or ether host 01:00:0c:cc:cc:cc))"
 	cmd := exec.CommandContext(ctx, tcpdumpPath, "-i", ifaceName, "-U", "-w", "-", "-s", "0", bpfFilter)
-	var stderrBuf bytes.Buffer
+	var stderrBuf syncErrBuffer
 	cmd.Stderr = &stderrBuf
 
 	stdout, err := cmd.StdoutPipe()

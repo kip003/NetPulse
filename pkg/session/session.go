@@ -18,18 +18,6 @@ const (
 	SessionTypeSSH SessionType = "SSH"
 )
 
-const (
-	C_RESET   = termui.Reset
-	C_BOLD    = termui.Bold
-	C_RED     = termui.Red
-	C_GREEN   = termui.Green
-	C_YELLOW  = termui.Yellow
-	C_BLUE    = termui.Blue
-	C_MAGENTA = termui.Magenta
-	C_CYAN    = termui.Cyan
-	C_DIM     = termui.Dim
-)
-
 // Session interface defines operations on a pinned background task.
 type Session interface {
 	ID() string
@@ -155,20 +143,21 @@ func (m *Manager) RenderStatusBar() string {
 	}
 
 	var b strings.Builder
-	b.WriteString(fmt.Sprintf("%s%s📌 PINNED SESSIONS [Press 'p' or select 0 to switch]:%s\n", C_BOLD, C_MAGENTA, C_RESET))
+	b.WriteString(fmt.Sprintf("%s%s📌 PINNED SESSIONS [Press 'p' or select 0 to switch]:%s\n",
+		termui.Style(termui.Bold), termui.Style(termui.Magenta), termui.Style(termui.Reset)))
 	for i, id := range m.order {
 		s, ok := m.sessions[id]
 		if !ok {
 			continue
 		}
-		statusCol := C_GREEN
+		statusCol := termui.Style(termui.Green)
 		if !s.IsRunning() {
-			statusCol = C_DIM
+			statusCol = termui.Style(termui.Dim)
 		}
 		b.WriteString(fmt.Sprintf("  %s[%d]%s %s%-3s%s %s%s%s\n",
-			C_BOLD, i+1, C_RESET,
-			C_CYAN, s.Type(), C_RESET,
-			statusCol, s.StatusSummary(), C_RESET))
+			termui.Style(termui.Bold), i+1, termui.Style(termui.Reset),
+			termui.Style(termui.Cyan), s.Type(), termui.Style(termui.Reset),
+			statusCol, s.StatusSummary(), termui.Style(termui.Reset)))
 	}
 	b.WriteString(strings.Repeat("─", 80) + "\n")
 	return b.String()
@@ -179,13 +168,14 @@ func (m *Manager) InteractiveMenu(reader *bufio.Reader) {
 	for {
 		sessions := m.List()
 		if len(sessions) == 0 {
-			fmt.Printf("\n%s[i] No active pinned sessions.%s\n", C_DIM, C_RESET)
+			fmt.Printf("\n%s[i] No active pinned sessions.%s\n", termui.Style(termui.Dim), termui.Style(termui.Reset))
 			fmt.Print("Press Enter to return...")
 			_, _ = reader.ReadString('\n')
 			return
 		}
 
-		fmt.Printf("\n%s%s=== NetPulse Pinned Session & Background Task Manager ===%s\n", C_BOLD, C_CYAN, C_RESET)
+		fmt.Printf("\n%s%s=== NetPulse Pinned Session & Background Task Manager ===%s\n",
+			termui.Style(termui.Bold), termui.Style(termui.Cyan), termui.Style(termui.Reset))
 		fmt.Printf("%-4s %-6s %-25s %-40s %s\n", "#", "TYPE", "TARGET / TITLE", "LIVE STATUS TICKER", "UPTIME")
 		fmt.Println(strings.Repeat("─", 95))
 
@@ -208,7 +198,8 @@ func (m *Manager) InteractiveMenu(reader *bufio.Reader) {
 			)
 		}
 		fmt.Println(strings.Repeat("─", 95))
-		fmt.Printf("%sOptions:%s [1-%d] Resume Session | [k <num>] Kill Session | [q] Back to Menu\n", C_BOLD, C_RESET, len(sessions))
+		fmt.Printf("%sOptions:%s [1-%d] Resume Session | [k <num>] Kill Session | [q] Back to Menu\n",
+			termui.Style(termui.Bold), termui.Style(termui.Reset), len(sessions))
 		fmt.Print("Select an option: ")
 
 		line, err := reader.ReadString('\n')
@@ -229,11 +220,13 @@ func (m *Manager) InteractiveMenu(reader *bufio.Reader) {
 					targetSession := sessions[idx-1]
 					_ = targetSession.Stop()
 					m.Unregister(targetSession.ID())
-					fmt.Printf("%s[+] Stopped and unpinned session #%d (%s)%s\n", C_GREEN, idx, targetSession.Title(), C_RESET)
+					fmt.Printf("%s[+] Stopped and unpinned session #%d (%s)%s\n",
+						termui.Style(termui.Green), idx, targetSession.Title(), termui.Style(termui.Reset))
 					continue
 				}
 			}
-			fmt.Printf("%s[!] Invalid kill syntax. Use 'k 1' to kill session 1.%s\n", C_YELLOW, C_RESET)
+			fmt.Printf("%s[!] Invalid kill syntax. Use 'k 1' to kill session 1.%s\n",
+				termui.Style(termui.Yellow), termui.Style(termui.Reset))
 			continue
 		}
 
@@ -244,7 +237,8 @@ func (m *Manager) InteractiveMenu(reader *bufio.Reader) {
 			fmt.Printf("\n[*] Resuming session #%d (%s)...\n", num, targetSession.Title())
 			time.Sleep(300 * time.Millisecond)
 			if err := targetSession.Resume(); err != nil {
-				fmt.Printf("%s[!] Resume failed: %v%s\n", C_RED, err, C_RESET)
+				fmt.Printf("%s[!] Resume failed: %v%s\n",
+					termui.Style(termui.Red), err, termui.Style(termui.Reset))
 			}
 			// If session stopped after resume, unregister it
 			if !targetSession.IsRunning() {

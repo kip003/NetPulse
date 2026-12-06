@@ -1587,8 +1587,8 @@ func (m *ContinuousMTRMonitor) Run(maxCycles int) error {
 		defer close(m.doneCh)
 		defer func() {
 			waitErr := cmd.Wait()
+			m.mu.Lock()
 			if waitErr != nil {
-				m.mu.Lock()
 				// Only record an error if the monitor was not explicitly stopped by the user
 				// and we captured stderr or never saw any hops.
 				stderrText := strings.TrimSpace(stderrBuf.String())
@@ -1599,8 +1599,12 @@ func (m *ContinuousMTRMonitor) Run(maxCycles int) error {
 						m.mtrErr = fmt.Errorf("mtr exited unexpectedly with no hop telemetry: %w", waitErr)
 					}
 				}
-				m.mu.Unlock()
 			}
+			m.Running = false
+			if m.StopTime.IsZero() {
+				m.StopTime = time.Now()
+			}
+			m.mu.Unlock()
 		}()
 		scanner := bufio.NewScanner(stdout)
 		lastSweep := time.Now()
@@ -2014,6 +2018,14 @@ func (m *ContinuousMTRMonitor) RunSimulated(cycles int) error {
 
 	go func() {
 		defer close(doneCh)
+		defer func() {
+			m.mu.Lock()
+			m.Running = false
+			if m.StopTime.IsZero() {
+				m.StopTime = time.Now()
+			}
+			m.mu.Unlock()
+		}()
 		delay := 500 * time.Millisecond
 		if nonInteractive {
 			delay = 10 * time.Millisecond

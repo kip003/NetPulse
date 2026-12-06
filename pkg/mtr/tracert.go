@@ -471,6 +471,12 @@ func (m *ContinuousMTRMonitor) lookupHopEnrichment(hIdx int, ip string) {
 
 func (m *ContinuousMTRMonitor) windowsProbeLoop(ctx context.Context, maxCycles int, doneCh chan struct{}) {
 	defer func() {
+		m.mu.Lock()
+		m.Running = false
+		if m.StopTime.IsZero() {
+			m.StopTime = time.Now()
+		}
+		m.mu.Unlock()
 		if doneCh != nil {
 			select {
 			case <-doneCh:
@@ -483,6 +489,7 @@ func (m *ContinuousMTRMonitor) windowsProbeLoop(ctx context.Context, maxCycles i
 	// Phase 1: Stream route discovery via Windows tracert.exe
 	tracertBin := FindTracertBinary()
 	traceCtx, traceCancel := context.WithTimeout(ctx, 40*time.Second)
+	defer traceCancel()
 	cmd := exec.CommandContext(traceCtx, tracertBin, "-d", "-h", "30", "-w", "900", m.Target)
 	stdout, err := cmd.StdoutPipe()
 

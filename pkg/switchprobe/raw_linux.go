@@ -3,7 +3,6 @@
 package switchprobe
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"net"
@@ -112,7 +111,7 @@ func discoverWithTcpdump(ifaceName string, localMACs map[string]bool, timeout ti
 
 	bpfFilter := "ether proto 0x88cc or ether host 01:80:c2:00:00:0e or ether host 01:00:0c:cc:cc:cc or (vlan and (ether proto 0x88cc or ether host 01:80:c2:00:00:0e or ether host 01:00:0c:cc:cc:cc))"
 	cmd := exec.CommandContext(ctx, "tcpdump", "-i", ifaceName, "-U", "-w", "-", "-s", "0", bpfFilter)
-	var stderrBuf bytes.Buffer
+	var stderrBuf syncErrBuffer
 	cmd.Stderr = &stderrBuf
 
 	stdout, err := cmd.StdoutPipe()

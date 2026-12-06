@@ -427,5 +427,8 @@ func (s *InteractiveTerminalSession) RunInteractive(device models.Device, logger
 	}()
 
 	err = sessObj.attachLoop(true)
-	return sessObj.savedLogPath, err
+	sessObj.mu.Lock()
+	logPath := sessObj.savedLogPath
+	sessObj.mu.Unlock()
+	return logPath, err
 }

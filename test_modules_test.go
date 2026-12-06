@@ -267,6 +267,11 @@ func TestInferISP(t *testing.T) {
 
 func TestWindowsScriptsEncoding(t *testing.T) {
 	scripts := []string{"setup_windows.ps1", "uninstall_windows.ps1", "netpulse.ps1"}
+	for _, pkgScript := range []string{"NetPulse/install_windows.ps1", "NetPulse/uninstall_windows.ps1"} {
+		if _, err := os.Stat(pkgScript); err == nil {
+			scripts = append(scripts, pkgScript)
+		}
+	}
 	// Match naked "$var:" inside double-quoted strings, excluding valid PS scopes ($env:, $script:, $global:, $local:, $private:, $using:)
 	nakedColonRE := regexp.MustCompile(`\$([A-Za-z_][A-Za-z0-9_]*):`)
 	trailingCommaRE := regexp.MustCompile(`,\s*\)`)

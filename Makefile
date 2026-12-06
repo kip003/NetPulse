@@ -2,8 +2,10 @@ BINARY_NAME := netpulse
 ALIAS_NAME  := np
 CMD_PKG     := ./cmd/netpulse
 BIN_DIR     := bin
-VERSION     := $(shell cat VERSION 2>/dev/null || echo "dev")
-LDFLAGS     := -s -w -X main.Version=$(VERSION)
+VERSION    := $(shell cat VERSION 2>/dev/null || echo "dev")
+COMMIT     := $(shell git rev-parse --short HEAD 2>/dev/null || echo "dev")
+BUILD_DATE := $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
+LDFLAGS    := -s -w -X main.Version=$(VERSION) -X main.Commit=$(COMMIT) -X main.BuildDate=$(BUILD_DATE)
 
 .PHONY: all build build-all test test-short vet fmt check clean install-local
 
@@ -24,11 +26,11 @@ build-all:
 
 ## Run all unit tests (including TestWindowsScriptsEncoding)
 test:
-	go test -v ./pkg/... ./...
+	go test -race -count=1 -v ./...
 
 ## Run fast offline unit tests only (skips live network probes)
 test-short:
-	go test -short -v ./pkg/... ./...
+	go test -race -short -count=1 -v ./...
 
 ## Static analysis and formatting check
 vet:

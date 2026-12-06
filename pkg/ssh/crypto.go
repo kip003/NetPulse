@@ -175,6 +175,7 @@ type PasswordVault struct {
 	mu             sync.RWMutex
 	vaultPath      string
 	unlocked       bool
+	gen            uint64
 	masterPassword []byte
 	creds          map[string]string
 }
@@ -209,6 +210,7 @@ func (v *PasswordVault) IsUnlocked() bool {
 func (v *PasswordVault) Lock() {
 	v.mu.Lock()
 	defer v.mu.Unlock()
+	v.gen++
 	v.unlocked = false
 	zeroBytes(v.masterPassword)
 	v.masterPassword = nil
@@ -250,6 +252,10 @@ func (v *PasswordVault) Unlock(masterPassword string) (map[string]string, error)
 	if !v.HasVault() {
 		return nil, ErrVaultNotFound
 	}
+
+	v.mu.RLock()
+	startGen := v.gen
+	v.mu.RUnlock()
 
 	data, err := os.ReadFile(v.vaultPath)
 	if err != nil {
@@ -323,8 +329,12 @@ func (v *PasswordVault) Unlock(masterPassword string) (map[string]string, error)
 		creds = make(map[string]string)
 	}
 
-	// Cache unlocked state in memory for current session
+	// Cache unlocked state in memory for current session unless Lock/EraseVault raced during KDF
 	v.mu.Lock()
+	if v.gen != startGen {
+		v.mu.Unlock()
+		return nil, errors.New("vault state changed during unlock; please retry")
+	}
 	v.unlocked = true
 	zeroBytes(v.masterPassword)
 	v.masterPassword = append([]byte(nil), []byte(masterPassword)...)
