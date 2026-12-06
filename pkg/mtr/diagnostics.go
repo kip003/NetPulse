@@ -327,9 +327,6 @@ func AnalyzeTelemetryHeuristics(hops []NormalizedHop, target, targetIP string, t
 							endLoss)
 
 						sev := SeverityInfo
-						if h.LossPct >= 75.0 {
-							sev = SeverityWarning
-						}
 
 						findings = append(findings, DiagnosticFinding{
 							RuleID:             "ICMP_RATE_LIMIT",
@@ -469,7 +466,10 @@ func AnalyzeTelemetryHeuristics(hops []NormalizedHop, target, targetIP string, t
 					}
 				}
 				if len(downstream) > 0 && downstream[len(downstream)-1].AvgMs >= (hCurr.AvgMs-15.0) {
-					isBufferbloat := (hCurr.JitterMs >= 15.0 || (hCurr.MaxMs-hCurr.MinMs) >= 80.0 || hCurr.WorstSpikeDelta >= 50.0)
+					dest := downstream[len(downstream)-1]
+					destHasVariance := dest.JitterMs >= 10.0 || (dest.MaxMs-dest.MinMs) >= 50.0
+					currHasVariance := hCurr.JitterMs >= 15.0 || (hCurr.MaxMs-hCurr.MinMs) >= 80.0 || hCurr.WorstSpikeDelta >= 50.0
+					isBufferbloat := currHasVariance && destHasVariance
 
 					currHost := hCurr.Hostname
 					if currHost == "" {
@@ -510,7 +510,7 @@ func AnalyzeTelemetryHeuristics(hops []NormalizedHop, target, targetIP string, t
 						training := "Junior Engineer Note: When latency jumps up and stays rock-steady (Min and Max stay close together and Jitter is low), packets aren't stuck in traffic—they just traveled across a long regional or cross-country fiber cable. You can't tune away the speed of light, unless routing is taking an unintended detour ('tromboning') to a distant city and back. Textbook Context: Light travels through fiber-optic glass at ~200,000 km/s, adding roughly 1ms of round-trip propagation delay per 100 km (62 miles) of physical cable path."
 
 						sev := SeverityInfo
-						if delta >= 60.0 {
+						if delta >= 120.0 {
 							sev = SeverityWarning
 						}
 
@@ -537,7 +537,11 @@ func AnalyzeTelemetryHeuristics(hops []NormalizedHop, target, targetIP string, t
 		hPrev := hops[i-1]
 		if hPrev.ASN != "" && hCurr.ASN != "" && hPrev.ASN != hCurr.ASN {
 			delta := hCurr.AvgMs - hPrev.AvgMs
-			if delta >= 25.0 || hCurr.LossPct >= 5.0 {
+			// Only flag loss if it actually propagates (not control-plane rate-limiting), and only flag latency shift if accompanied by jitter.
+			endLoss := targetHop.LossPct
+			cascadingLoss := hCurr.LossPct >= 5.0 && endLoss >= 2.0
+			jitteredHandoff := delta >= 25.0 && (hCurr.JitterMs >= 10.0 || targetHop.JitterMs >= 10.0)
+			if cascadingLoss || jitteredHandoff {
 				prevDesc := fmt.Sprintf("%s (%s)", hPrev.ASN, hPrev.Org)
 				currDesc := fmt.Sprintf("%s (%s)", hCurr.ASN, hCurr.Org)
 
@@ -566,14 +570,14 @@ func AnalyzeTelemetryHeuristics(hops []NormalizedHop, target, targetIP string, t
 	// --------------------------------------------------------------------------
 	// Rule 6: First-Mile / Local LAN & Wi-Fi Degradation Triage
 	// --------------------------------------------------------------------------
-	maxCheck := 3
+	maxCheck := 2
 	if len(hops) < maxCheck {
 		maxCheck = len(hops)
 	}
 	for _, h := range hops[:maxCheck] {
-		if isLocalOrPrivateIP(h.IP) || h.HopNum <= 2 || strings.Contains(h.Org, "Private") || strings.Contains(h.Org, "RFC1918") {
-			// If this hop's loss is isolated ICMP rate-limiting (downstream delivery is clean with stable latency), skip LAN fault attribution
-			if h.LossPct >= 15.0 && h.JitterMs < 8.0 && (h.MaxMs-h.MinMs) < 40.0 {
+		if h.HopNum == 1 || (isLocalOrPrivateIP(h.IP) && !netutil.IsCGNAT(h.IP)) {
+			// If this hop's loss is isolated ICMP rate-limiting (downstream delivery is clean), skip LAN fault attribution
+			if h.LossPct >= 10.0 {
 				var downstream []NormalizedHop
 				for _, d := range hops {
 					if d.HopNum > h.HopNum && d.ProbesRcvd > 0 && d.ProbesSent >= 3 {
@@ -588,15 +592,15 @@ func AnalyzeTelemetryHeuristics(hops []NormalizedHop, target, targetIP string, t
 						}
 					}
 					endLoss := downstream[len(downstream)-1].LossPct
-					if (h.LossPct-minLoss >= 15.0) && (minLoss <= 10.0 || endLoss <= 5.0) {
+					if (h.LossPct-minLoss >= 10.0) && (minLoss <= 5.0 || endLoss <= 5.0) {
 						continue
 					}
 				}
 			}
 
-			hasLanLoss := h.LossPct >= 1.0 && h.ProbesSent >= 3
-			hasLanJitter := h.JitterMs >= 8.0 && h.ProbesRcvd >= 3
-			hasLanSpike := (h.MaxMs >= 50.0 && (h.MaxMs-h.MinMs) >= 40.0) || h.SpikeCount >= 1
+			hasLanLoss := h.LossPct >= 2.0 && h.ProbesSent >= 5
+			hasLanJitter := h.JitterMs >= 10.0 && h.ProbesRcvd >= 5
+			hasLanSpike := h.MaxMs >= 50.0 && (h.MaxMs-h.MinMs) >= 40.0 && h.JitterMs >= 8.0
 
 			if hasLanLoss || hasLanJitter || hasLanSpike {
 				details := fmt.Sprintf("loss %.1f%%, jitter %.1fms, peak %.1fms (min %.1fms)",
@@ -795,7 +799,7 @@ func AnalyzeTelemetryHeuristics(hops []NormalizedHop, target, targetIP string, t
 		findingText := fmt.Sprintf("Detected %d route change(s) across intermediate path hops: %s.",
 			countFlaps, strings.Join(hopSummaries, "; "))
 
-		isCleanECMP := (targetHop.LossPct < 1.0 && targetHop.JitterMs < 10.0)
+		isCleanECMP := (targetHop.LossPct < 1.0 && targetHop.JitterMs < 10.0) || countFlaps < 3
 
 		if isCleanECMP {
 			findings = append(findings, DiagnosticFinding{
@@ -890,12 +894,19 @@ func AnalyzeTelemetryHeuristics(hops []NormalizedHop, target, targetIP string, t
 	// --------------------------------------------------------------------------
 	// Rule 13: Healthy Telemetry Baseline Verification
 	// --------------------------------------------------------------------------
-	if len(findings) == 0 {
+	hasTransportWarning := false
+	for _, f := range findings {
+		if f.Severity == SeverityWarning || f.Severity == SeverityCritical {
+			hasTransportWarning = true
+			break
+		}
+	}
+	if !hasTransportWarning {
 		findings = append(findings, DiagnosticFinding{
 			RuleID:   "HEALTHY_BASELINE",
 			Severity: SeverityHealthy,
 			Title:    "Healthy Network Path & Stable Telemetry Baseline",
-			Finding: fmt.Sprintf("All diagnostic heuristics passed cleanly across all %d hops. Zero cascading packet loss (0.0%%), low LAN jitter (<5ms), stable hop count, and no control-plane anomalies.",
+			Finding: fmt.Sprintf("Data transport passed cleanly across all %d hops with 0.0%% destination loss, stable end-to-end RTT, and no warning/critical anomalies.",
 				len(hops)),
 			RootCause: "Optimal Network Operations. All intermediate routers and transit carriers are operating within nominal SLA performance boundaries.",
 			TechnicianTraining: "Junior Engineer Note: Network transport layer is fully healthy. If a user reports application slowness, the root cause lies in application processing, backend database query latency, or client endpoint resource saturation.",

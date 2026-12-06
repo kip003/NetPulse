@@ -134,9 +134,11 @@ type HopTelemetry struct {
 	RouteFlaps       int
 	ProbesSent       int
 	ProbesRcvd       int
-	ProbesLost       int
-	ConsecutiveDrops int
-	LastMs           float64
+	ProbesLost        int
+	ConsecutiveDrops  int
+	ConsecutiveSpikes int
+	SeenIPs           map[string]int
+	LastMs            float64
 	MinMs            float64
 	MaxMs            float64
 	SumMs            float64
@@ -249,12 +251,26 @@ func (h *HopTelemetry) UpdateIP(ip string, nowStr string) *MTREvent {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
+	if ip == "" || ip == "???" {
+		return nil
+	}
+	if h.SeenIPs == nil {
+		h.SeenIPs = make(map[string]int)
+	}
+
 	if h.CurrentIP != "" && h.CurrentIP != ip {
 		oldIP := h.CurrentIP
 		oldASN := h.ASN
-		h.RouteFlaps++
+		_, alreadySeen := h.SeenIPs[ip]
+		h.SeenIPs[ip]++
 		h.PreviousIP = oldIP
 		h.CurrentIP = ip
+
+		// Suppress ECMP A -> B -> A alternation chatter: only record RouteFlaps & ROUTE_CHANGE on unseen IPs.
+		if alreadySeen {
+			return nil
+		}
+		h.RouteFlaps++
 
 		return &MTREvent{
 			Timestamp: nowStr,
@@ -270,6 +286,7 @@ func (h *HopTelemetry) UpdateIP(ip string, nowStr string) *MTREvent {
 		}
 	} else if h.CurrentIP == "" {
 		h.CurrentIP = ip
+		h.SeenIPs[ip]++
 	}
 	return nil
 }
@@ -353,11 +370,13 @@ func (h *HopTelemetry) RecordProbeReply(ms float64, nowStr string, spikeThreshol
 		h.BaselineMs = 0.05*ms + 0.95*h.BaselineMs
 	}
 
-	// Latency spike detection
+	// Latency spike detection: require 2+ consecutive spikes (or an extreme >=100ms & 3x jump) to filter single-packet control-plane jitter.
 	if h.BaselineMs > 0 && h.ProbesRcvd >= warmupProbes {
 		delta := ms - h.BaselineMs
 		if ms >= (h.BaselineMs*spikeFactor) && delta >= spikeThresholdMs {
-			if !h.InSpike {
+			h.ConsecutiveSpikes++
+			extremeSpike := delta >= 100.0 && ms >= (h.BaselineMs*3.0)
+			if !h.InSpike && (h.ConsecutiveSpikes >= 2 || extremeSpike) {
 				h.InSpike = true
 				h.SpikeCount++
 				if delta > h.WorstSpikeDelta {
@@ -379,6 +398,7 @@ func (h *HopTelemetry) RecordProbeReply(ms float64, nowStr string, spikeThreshol
 			}
 		} else {
 			h.InSpike = false
+			h.ConsecutiveSpikes = 0
 		}
 	}
 
@@ -392,7 +412,11 @@ func (h *HopTelemetry) RecordProbeDrop(nowStr string) *MTREvent {
 	h.ProbesLost++
 	h.ConsecutiveDrops++
 
-	if h.ProbesRcvd > 0 && h.ConsecutiveDrops >= 2 && !h.InLoss {
+	if h.IsRateLimiting || h.CurrentIP == "" || h.CurrentIP == "???" {
+		return nil
+	}
+
+	if h.ProbesRcvd > 0 && h.ConsecutiveDrops >= 3 && !h.InLoss {
 		h.InLoss = true
 		return &MTREvent{
 			Timestamp: nowStr,
@@ -506,9 +530,9 @@ func NewContinuousMTRMonitor(target string, interval float64, alertBell bool) *C
 		TargetIPs:        targetIPs,
 		Interval:         interval,
 		GatewayInterval:  1.0,
-		SpikeThresholdMs: 25.0,
-		SpikeFactor:      1.5,
-		WarmupProbes:     3,
+		SpikeThresholdMs: 40.0,
+		SpikeFactor:      2.0,
+		WarmupProbes:     5,
 		AlertBell:        alertBell,
 		Hops:             make(map[int]*HopTelemetry),
 		Events:           make([]*MTREvent, 0),
@@ -1737,14 +1761,15 @@ func (m *ContinuousMTRMonitor) Run(maxCycles int) error {
 
 					m.mu.Lock()
 					delete(m.PendingProbes, seq)
+					isTargetHop := m.isTargetIP(m.Hops[hIdx].GetCurrentIP())
 					if hop, exists := m.Hops[hIdx]; exists {
 						evs := hop.RecordProbeReply(ms, nowStr, m.SpikeThresholdMs, m.SpikeFactor, m.WarmupProbes)
 						for _, ev := range evs {
-							if hop.IsRateLimited() && ev.EventType == "PACKET_LOSS" {
+							if hop.IsRateLimited() && (ev.EventType == "PACKET_LOSS" || ev.EventType == "RECOVERY") {
 								continue
 							}
 							m.appendEventLocked(ev)
-							if ev.EventType == "LATENCY_SPIKE" || (ev.EventType == "PACKET_LOSS" && !hop.IsRateLimited()) {
+							if (ev.EventType == "LATENCY_SPIKE" && isTargetHop) || (ev.EventType == "PACKET_LOSS" && !hop.IsRateLimited()) {
 								m.triggerAlertLocked(ev.EventType)
 							}
 						}
@@ -1773,6 +1798,7 @@ func (m *ContinuousMTRMonitor) Run(maxCycles int) error {
 					}
 				}
 				m.mu.Unlock()
+				m.DetectRateLimitingHops()
 			}
 		}
 	}()

@@ -268,4 +268,75 @@ func TestDiagnosticsRules(t *testing.T) {
 			t.Errorf("Expected hostname to be transferred to primary target hop, got '%s'", mon.Hops[2].Hostname)
 		}
 	})
+
+	// 12. Test Non-Transport Noise Suppression in Advisories & Event Log
+	t.Run("NoiseSuppressionAndHealthyBaseline", func(t *testing.T) {
+		// Hop 2 CGNAT/rate-limited with steady destination should NOT trigger Bufferbloat or LAN_DEGRADATION,
+		// and should still include HEALTHY_BASELINE alongside SeverityInfo notes.
+		hops := []NormalizedHop{
+			{HopNum: 1, IP: "192.168.1.1", LossPct: 0, ProbesSent: 10, ProbesRcvd: 10, AvgMs: 1.0, MinMs: 0.8, MaxMs: 1.5, JitterMs: 0.2},
+			{HopNum: 2, IP: "100.64.10.1", LossPct: 80.0, ProbesSent: 10, ProbesRcvd: 2, AvgMs: 55.0, MinMs: 10.0, MaxMs: 120.0, JitterMs: 3.0},
+			{HopNum: 3, IP: "1.1.1.1", LossPct: 0, ProbesSent: 10, ProbesRcvd: 10, AvgMs: 15.0, MinMs: 14.0, MaxMs: 17.0, JitterMs: 1.0},
+		}
+		findings := AnalyzeTelemetryHeuristics(hops, "1.1.1.1", "1.1.1.1", 0)
+		hasHealthy := false
+		for _, f := range findings {
+			if f.RuleID == "LAN_DEGRADATION" {
+				t.Errorf("Unexpected LAN_DEGRADATION on CGNAT Hop 2 with clean destination")
+			}
+			if f.RuleID == "LATENCY_STEP" && strings.Contains(f.Title, "Bufferbloat") {
+				t.Errorf("Unexpected Bufferbloat when destination jitter/spread is steady")
+			}
+			if f.RuleID == "ICMP_RATE_LIMIT" && f.Severity != SeverityInfo {
+				t.Errorf("Expected ICMP_RATE_LIMIT to remain SeverityInfo, got %s", f.Severity)
+			}
+			if f.RuleID == "HEALTHY_BASELINE" {
+				hasHealthy = true
+			}
+		}
+		if !hasHealthy {
+			t.Errorf("Expected HEALTHY_BASELINE when only SeverityInfo findings are present")
+		}
+	})
+
+	t.Run("ECMPAlternationAndSingleSpikeSuppression", func(t *testing.T) {
+		h := NewHopTelemetry(2)
+		if ev := h.UpdateIP("10.1.1.1", "12:00:00"); ev != nil {
+			t.Errorf("Initial IP should not emit ROUTE_CHANGE")
+		}
+		if ev := h.UpdateIP("10.1.1.2", "12:00:01"); ev == nil || ev.EventType != "ROUTE_CHANGE" {
+			t.Errorf("First new IP should emit ROUTE_CHANGE")
+		}
+		// Alternation back to already-seen 10.1.1.1 (ECMP) should be suppressed
+		if ev := h.UpdateIP("10.1.1.1", "12:00:02"); ev != nil {
+			t.Errorf("Expected ECMP alternation back to seen IP to be suppressed, got %v", ev.EventType)
+		}
+		if h.RouteFlaps != 1 {
+			t.Errorf("Expected RouteFlaps=1 after ECMP alternation, got %d", h.RouteFlaps)
+		}
+
+		// Warmup (5 probes) + 1 single spike should NOT emit LATENCY_SPIKE; 2nd consecutive spike SHOULD
+		for i := 0; i < 5; i++ {
+			if evs := h.RecordProbeReply(10.0, "12:00:03", 40.0, 2.0, 5); len(evs) != 0 {
+				t.Fatalf("Unexpected event during warmup: %+v", evs)
+			}
+		}
+		if evs := h.RecordProbeReply(60.0, "12:00:04", 40.0, 2.0, 5); len(evs) != 0 {
+			t.Fatalf("Single transient spike should be suppressed, got %+v", evs)
+		}
+		if evs := h.RecordProbeReply(65.0, "12:00:05", 40.0, 2.0, 5); len(evs) != 1 || evs[0].EventType != "LATENCY_SPIKE" {
+			t.Fatalf("Expected 2nd consecutive spike to emit LATENCY_SPIKE, got %+v", evs)
+		}
+
+		// Drops < 3 should be suppressed
+		if ev := h.RecordProbeDrop("12:00:06"); ev != nil {
+			t.Errorf("1st drop should not emit PACKET_LOSS")
+		}
+		if ev := h.RecordProbeDrop("12:00:07"); ev != nil {
+			t.Errorf("2nd drop should not emit PACKET_LOSS")
+		}
+		if ev := h.RecordProbeDrop("12:00:08"); ev == nil || ev.EventType != "PACKET_LOSS" {
+			t.Errorf("3rd consecutive drop should emit PACKET_LOSS")
+		}
+	})
 }

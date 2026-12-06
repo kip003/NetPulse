@@ -712,10 +712,7 @@ func (m *ContinuousMTRMonitor) windowsProbeLoop(ctx context.Context, maxCycles i
 			if ht.ip == "" || ht.ip == "???" {
 				m.mu.Lock()
 				ht.hop.RecordProbeSent()
-				if ev := ht.hop.RecordProbeDrop(nowStr); ev != nil {
-					m.appendEventLocked(ev)
-					m.triggerAlertLocked(ev.EventType)
-				}
+				_ = ht.hop.RecordProbeDrop(nowStr)
 				m.mu.Unlock()
 				continue
 			}
@@ -754,22 +751,29 @@ func (m *ContinuousMTRMonitor) windowsProbeLoop(ctx context.Context, maxCycles i
 						}
 						m.lookupHopEnrichment(item.idx, respIP)
 					}
+					isTargetHop := m.isTargetIP(item.hop.GetCurrentIP())
 					evs := item.hop.RecordProbeReply(rtt, nowStr, m.SpikeThresholdMs, m.SpikeFactor, m.WarmupProbes)
 					for _, ev := range evs {
+						if item.hop.IsRateLimited() && (ev.EventType == "PACKET_LOSS" || ev.EventType == "RECOVERY") {
+							continue
+						}
 						m.appendEventLocked(ev)
-						if ev.EventType == "LATENCY_SPIKE" || ev.EventType == "PACKET_LOSS" {
+						if (ev.EventType == "LATENCY_SPIKE" && isTargetHop) || (ev.EventType == "PACKET_LOSS" && !item.hop.IsRateLimited()) {
 							m.triggerAlertLocked(ev.EventType)
 						}
 					}
 				} else {
 					if ev := item.hop.RecordProbeDrop(nowStr); ev != nil {
-						m.appendEventLocked(ev)
-						m.triggerAlertLocked(ev.EventType)
+						if !item.hop.IsRateLimited() {
+							m.appendEventLocked(ev)
+							m.triggerAlertLocked(ev.EventType)
+						}
 					}
 				}
 			}(ht)
 		}
 		wg.Wait()
+		m.DetectRateLimitingHops()
 
 		// Periodically re-check route in background every 5 cycles to detect live route flaps
 		if runtime.GOOS == "windows" && curCycle%5 == 0 && (maxCycles == 0 || curCycle < maxCycles) {
