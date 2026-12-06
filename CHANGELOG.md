@@ -14,6 +14,27 @@ All notable changes to **NetPulse** (`kip003/NetPulse-DEV` -> `kip003/NetPulse`)
 
 ---
 
+### 2026-12-06 — Synced Development Changes (public/main..HEAD)
+
+#### Commits
+- `e012601` (2026-12-06, kip003): chore: add GPLv2 CHANGELOG, scripts, and NetPulse-DEV sync workflow
+- `ffab5d7` (2026-12-06, kip003): chore: link public/main (401b625) as GPLv2 baseline ancestor
+- `8d87379` (2026-12-05, kip003): fix: resolve concurrency races, UDP FD leak, Windows SSH resize, and build hygiene
+- `1fe57da` (2026-12-05, kip003): feat: prepare NetPulse v1.1.1 release and documentation
+- `ca6584b` (2026-11-25, Kip Casagranda): feat: initial NetPulse-Go commit with static build hygiene
+- `53d3862` (2026-11-25, Kip Casagranda): chore: configure .gitignore and Makefile for static builds
+
+#### Modified Files (GPLv2 Section 2a)
+- `M` `ARCHITECTURAL_REVIEW.md`
+- `A` `CHANGELOG.md`
+- `M` `FEATURES_AND_SECURITY.md`
+- `M` `Makefile`
+- `M` `NETPULSE_CONVERSATION_STARTER.md`
+- `R100` `NetPulse_Executive_Brief_and_Security_Architecture.docx`
+- `M` `TECHNICAL_DOCUMENTATION.md`
+- `A` `scripts/gpl-changelog.sh`
+- `A` `scripts/sync-public.sh`
+
 ## [Unreleased - Private Dev]
 
 ### 2026-12-06 — GPLv2 Compliance & Private Dev Fork Setup
