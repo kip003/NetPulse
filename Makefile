@@ -7,7 +7,7 @@ COMMIT     := $(shell git rev-parse --short HEAD 2>/dev/null || echo "dev")
 BUILD_DATE := $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS    := -s -w -X main.Version=$(VERSION) -X main.Commit=$(COMMIT) -X main.BuildDate=$(BUILD_DATE)
 
-.PHONY: all build build-all test test-short vet fmt check clean install-local
+.PHONY: all build build-all test test-short vet fmt check clean install-local gpl-log gpl-check push-dev sync-public
 
 all: check build
 
@@ -52,4 +52,18 @@ install-local: build
 clean:
 	rm -rf $(BIN_DIR)/*
 	rm -f *.conflict* site_audit_report*.md site_audit_report*.html subnet_scan_report*.md netpulse_mtr_*.md
+
+## GPLv2 Section 2(a) changelog & private dev -> public sync targets
+gpl-log:
+	@bash scripts/gpl-changelog.sh --update
+
+gpl-check:
+	@bash scripts/gpl-changelog.sh --check
+
+push-dev:
+	@echo "==> Pushing main to private dev remote (origin -> kip003/NetPulse-DEV)..."
+	git push origin main
+
+sync-public:
+	@bash scripts/sync-public.sh
 
